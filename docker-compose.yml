@@ -1,0 +1,55 @@
+# Docker контейнерлерінде деректер қорын орналастыру және резервтік көшіру жүйесі
+name: docker-db-backup
+
+services:
+  # ---------- 1. Деректер қоры ----------
+  db:
+    image: postgres:16-alpine
+    container_name: shop_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER .env ішінде көрсетілмеген}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env ішінде көрсетілмеген}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB .env ішінде көрсетілмеген}
+      TZ: ${TZ:-Asia/Almaty}
+    volumes:
+      # Деректер контейнерден тыс, Docker volume-да сақталады
+      - pgdata:/var/lib/postgresql/data
+      # Бірінші іске қосылғанда схема мен тестілік деректер жүктеледі
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      # -h 127.0.0.1: инициализация кезіндегі уақытша серверді "дайын" деп қабылдамау үшін
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ---------- 2. Резервтік көшіру қызметі ----------
+  backup:
+    build: ./backup
+    image: docker-db-backup/backup:1.0
+    container_name: shop_backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 2 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      BACKUP_MIN_KEEP: ${BACKUP_MIN_KEEP:-3}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      TZ: ${TZ:-Asia/Almaty}
+    volumes:
+      # Көшірмелер қоймасы: хостта ./backups папкасында (volume жойылса да сақталады)
+      - ./backups:/backups
+
+volumes:
+  pgdata:

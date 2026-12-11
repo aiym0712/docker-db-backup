@@ -1,0 +1,5 @@
+# Windows-та да .sh файлдары LF болып қалуы тиіс (әйтпесе контейнерде іске қосылмайды)
+*.sh   text eol=lf
+*.sql  text eol=lf
+Dockerfile text eol=lf
+*.yml  text eol=lf

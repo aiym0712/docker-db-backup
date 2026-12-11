@@ -1,0 +1,8 @@
+.env
+backups/*
+!backups/.gitkeep
+reports/*
+!reports/.gitkeep
+*.part
+*.log
+.DS_Store
